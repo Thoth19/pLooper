@@ -62,6 +62,7 @@ prusias_ploop_tryDmtDupe = boolean
 prusias_ploop_dmtDupeItemId = int
 prusias_ploop_postRunMoonTune = int
 prusias_ploop_optOutSmoking = boolean
+prusias_ploop_permBlacklist = string,string... - skills never to perm in Valhalla; all skips perming
 prusias_ploop_smokeMessage = string - message for pre-ascension campfire smokes. if empty, uses the default
 prusias_ploop_nightcapMPA = int
 prusias_ploop_coolerYetiNightcap = boolean - use the Cooler Yeti's adventure boost for the Leg 2 overdrink
@@ -350,6 +351,7 @@ void optional_help_info() {
     output.append(ploopHelpOptionHtml("prusias_ploop_coolerYetiNightcap", "Set to <b>true</b> to use the Cooler Yeti's 400 XP adventure boost for the Leg 2 overdrink when available. <b>garbo_chargeYeti</b> lets Garbo train the familiar."));
     output.append(ploopHelpOptionHtml("prusias_ploop_smokeMessage", "Pre-ascension campfire message. Leave empty for the default. Limit 100 characters. <b>%n</b> becomes the smoke number and <b>&amp;</b> becomes <b>and</b>."));
     output.append(ploopHelpOptionHtml("prusias_ploop_optOutSmoking", "Set to <b>true</b> to skip the four pre-ascension campfire smokes at Getaway Campsite."));
+    output.append(ploopHelpOptionHtml("prusias_ploop_permBlacklist", "Comma-separated skills that pLoop never perms in Valhalla, to save karma. <b>all</b> skips perming. pLoop stops before ascending if a name is not a skill."));
     output.append(ploopHelpOptionHtml("prusias_ploop_disableOffhandRemarkable", "Set to <b>true</b> to skip casting Offhand Remarkable during nightcap setup."));
     output.append(ploopHelpSectionHtml("PvP") + "<br>");
     output.append(ploopHelpOptionHtml("prusias_ploop_alwaysPvP", "Set to <b>true</b> to break the Hippy Stone at the start of each leg and run PvP at nightcap. Your items can be looted over rollover."));
@@ -1065,7 +1067,43 @@ string smokeMessage(int smokeNum) {
     return message;
 }
 
+//Names in a prusias_ploop_permBlacklist value, trimmed. "all" (any case) comes back as "all".
+string [int] permBlacklistNames(string raw) {
+    string [int] names;
+    string value = replace_all(create_matcher("^\\s+|\\s+$", raw), "");
+    if (value == "") return names;
+    foreach i, name in value.split_string("\\s*,\\s*") {
+        if (name != "") names[names.count()] = name.to_lower_case() == "all" ? "all" : name;
+    }
+    return names;
+}
+
+boolean permBlacklistAll(string [int] names) {
+    foreach i, name in names {
+        if (name == "all") return true;
+    }
+    return false;
+}
+
+//Skills listed in prusias_ploop_permBlacklist. Aborts on a name that is not a skill,
+//so a typo cannot spend karma on a skill that was meant to be skipped.
+boolean [skill] permBlacklist(string [int] names) {
+    boolean [skill] blocked;
+    foreach i, name in names {
+        if (name == "all") continue;
+        skill sk = name.to_skill();
+        if (sk == $skill[none])
+            abort("ERROR_PLOOP: prusias_ploop_permBlacklist has " + name + ", which is not a skill. Fix it before ascending.");
+        blocked[sk] = true;
+    }
+    return blocked;
+}
+
 void ascendToValhalla() {
+    // Check the blacklist before anything that cannot be undone.
+    string [int] permBlacklistValue = permBlacklistNames(get_property("prusias_ploop_permBlacklist"));
+    boolean [skill] permBlocked = permBlacklist(permBlacklistValue);
+    boolean permNone = permBlacklistAll(permBlacklistValue);
     pre_ascend_pulls();
 
     useCombo(false);
@@ -1137,7 +1175,9 @@ void ascendToValhalla() {
 		visit_url(`afterlife.php?action=buyarmory&whichitem={pet}`,true,true);
     //perm things
     //hc perm all the skills; assumes enough karma to cover costs
-    string permAll = "sc";
+    string permAll = permNone ? "" : "sc";
+    if (permNone)
+        print("Perming nothing: prusias_ploop_permBlacklist is all.", "blue");
     if (permAll == "hc" || permAll == "sc") {
         buffer buf = visit_url("afterlife.php?place=permery");
         string [int] hcsc = xpath(buf,'//form[@action="afterlife.php"]//input[@name="action"]/@value');
@@ -1146,8 +1186,14 @@ void ascendToValhalla() {
         if (size > 0) {
             print (`Perming all {permAll.to_upper_case()} skills:`,"blue");
             for i from 0 to size-1
-                if (hcsc[i] == `{permAll}perm`)
+                if (hcsc[i] == `{permAll}perm`) {
+                    skill sk = perm[i].to_int().to_skill();
+                    if (permBlocked contains sk) {
+                        print("Not perming " + sk + ": it is in prusias_ploop_permBlacklist.", "blue");
+                        continue;
+                    }
                     visit_url(`afterlife.php?action={permAll}perm&whichskill={perm[i]}`,true,true);
+                }
         }
     }
 	//ascend
