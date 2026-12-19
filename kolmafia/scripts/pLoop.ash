@@ -492,6 +492,25 @@ string saucegeyserAll(int round, monster opp, string text) {
     }
 }
 
+//Leg 1 is the previous run's aftercore, before today's ascension; leg 2 runs from the ascension
+//to rollover. ascensionsToday alone mislabels a run that crosses rollover: it resets to 0 while
+//the run is unfinished, so leg 1 would start Garbo mid-run. An unfinished run is always leg 2.
+//A Community Service run with all 11 services done counts as finished: ascendToValhalla can
+//ascend from it before the council frees the king.
+boolean runFinished() {
+    return get_property("kingLiberated").to_boolean()
+        || get_property("csServicesPerformed").split_string(",").count() == 11;
+}
+
+boolean inLeg1() {
+    return get_property("ascensionsToday").to_int() == 0 && runFinished();
+}
+
+boolean inLeg2() {
+    int ascensions = get_property("ascensionsToday").to_int();
+    return ascensions == 1 || (ascensions == 0 && !runFinished());
+}
+
 boolean isHalloween() {
     return get_property("prusias_ploop_detectHalloween").to_boolean() && holiday() == "Halloween";
 }
@@ -1486,7 +1505,7 @@ boolean smolReadyForPrism() {
 }
 
 void runBreakfastPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 0) {
+    if (!inLeg1()) {
         return;
     }
 
@@ -1610,7 +1629,7 @@ boolean prepareLeg1Pearlo(boolean halloween) {
 }
 
 void runLeg1GarboPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 0) {
+    if (!inLeg1()) {
         return;
     }
 
@@ -2091,7 +2110,7 @@ void generatePreAscensionBczItems() {
 }
 
 void runPreAscensionPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 0) {
+    if (!inLeg1()) {
         return;
     }
 
@@ -2173,7 +2192,7 @@ void runPreAscensionPhase(boolean halloween) {
 }
 
 void runAscensionPhase() {
-    if (get_property("ascensionsToday").to_int() == 0) {
+    if (inLeg1()) {
         if (get_property(leg1PearloStage) != "" && get_property(leg1PearloStage) != "done")
             abort("ERROR_PLOOP: Leg 1 pearlo is unfinished. Resume with ploop run preascend before ascending.");
         ascendToValhalla();
@@ -2181,7 +2200,7 @@ void runAscensionPhase() {
 }
 
 void runLoopScriptPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 1) {
+    if (!inLeg2()) {
         return;
     }
 
@@ -2421,7 +2440,7 @@ void farmUtsLeg2Pearls(boolean halloween) {
 }
 
 void runPostScriptPrepPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 1) {
+    if (!inLeg2()) {
         return;
     }
 
@@ -2518,7 +2537,7 @@ boolean shouldSaveLeg2PearloFishy() {
 }
 
 void runLeg2GarboPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 1) {
+    if (!inLeg2()) {
         return;
     }
 
@@ -2975,7 +2994,7 @@ void spendLeg2RolloverOverflow() {
 }
 
 void runNightcapPhase(boolean halloween) {
-    if (get_property("ascensionsToday").to_int() != 1) {
+    if (!inLeg2()) {
         return;
     }
 
