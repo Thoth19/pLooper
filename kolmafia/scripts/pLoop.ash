@@ -72,6 +72,7 @@ prusias_ploop_runBigPieAsdonPrefuel = boolean - opt in to post-run Asdon pie pre
 prusias_ploop_breakfastAdditionalScript = string
 prusias_ploop_preAscendSoybeanFutures = boolean - spend Interesting Coins on soybean futures before ascending, since the coins do not survive the Astral Gash
 prusias_ploop_postDayScript = string
+prusias_ploop_preAscendScript = string - CLI command to run just before entering Valhalla; pLoop stops if it fails
 prusias_ploop_raffleTicketCount = int - raffle tickets to have bought by the end of the day, 0 or empty to buy none
 prusias_ploop_alwaysSteelOrgan = boolean
 prusias_ploop_openKnobTreasury = boolean
@@ -342,6 +343,7 @@ void optional_help_info() {
     output.append(ploopHelpSectionHtml("Custom scripts") + "<br>");
     output.append(ploopHelpOptionHtml("prusias_ploop_breakfastAdditionalScript", "CLI command to run after supplemental breakfast. Runs again after rollover or ascension."));
     output.append(ploopHelpOptionHtml("prusias_ploop_postDayScript", "CLI command to run before the end-of-day ptrack breakpoint."));
+    output.append(ploopHelpOptionHtml("prusias_ploop_preAscendScript", "CLI command to run after the pre-ascension pulls, just before entering Valhalla. pLoop stops without ascending if it fails, and runs it again on the retry, so it should be safe to repeat."));
     output.append(ploopHelpSectionHtml("Ascension and nightcap") + "<br>");
     output.append(ploopHelpOptionHtml("prusias_ploop_preAscendSoybeanFutures", "Set to <b>true</b> to buy as many soybean futures as your Interesting Coins cover before ascension. The food carries over, and the Astral Gash takes any coins left over."));
     output.append(ploopHelpOptionHtml("prusias_ploop_alwaysSteelOrgan", "Set to <b>true</b> to try for a steel organ on any path."));
@@ -1099,6 +1101,19 @@ boolean [skill] permBlacklist(string [int] names) {
     return blocked;
 }
 
+//Runs prusias_ploop_preAscendScript. Stops pLoop if it fails, since ascending cannot be undone.
+void runPreAscendScript() {
+    string script = get_property("prusias_ploop_preAscendScript");
+    if (script == "") {
+        return;
+    }
+
+    print("Running pre-ascension script: " + script, "teal");
+    if (!cli_execute(script)) {
+        abort("ERROR_PLOOP: Pre-ascension script failed: " + script + ". Fix it, then rerun ploop run ascend.");
+    }
+}
+
 void ascendToValhalla() {
     // Check the blacklist before anything that cannot be undone.
     string [int] permBlacklistValue = permBlacklistNames(get_property("prusias_ploop_permBlacklist"));
@@ -1107,6 +1122,8 @@ void ascendToValhalla() {
     pre_ascend_pulls();
 
     useCombo(false);
+
+    runPreAscendScript();
 
     if (!get_property('thoth19_event_list').contains_text("wineglassDone") && !get_property('thoth19_event_list').contains_text("preAscend"))
         addBreakpoint("preAscend");
